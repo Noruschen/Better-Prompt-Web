@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#041c1d">
+  <meta name="referrer" content="no-referrer">
+  <title>Better Prompt | Dein Satz wird zum KI-Auftrag</title>
+  <meta name="description" content="Schreib deine Idee in eigenen Worten. Better Prompt formuliert daraus einen direkt kopierbaren Auftrag für deine KI. Lokal im Browser, ohne Anmeldung.">
+  <link rel="canonical" href="https://noruschen.github.io/Better-Prompt-Web/">
+  <meta property="og:url" content="https://noruschen.github.io/Better-Prompt-Web/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_CH">
+  <meta property="og:site_name" content="Better Prompt">
+  <meta property="og:title" content="Better Prompt | Schreib, wie du redest.">
+  <meta property="og:description" content="Formuliere aus einem groben Satz einen präzisen Auftrag. Direkt im Browser, ohne Anmeldung.">
+  <meta property="og:image" content="https://noruschen.github.io/Better-Prompt-Web/art/vorschau.png">
+  <meta property="og:image:alt" content="Better Prompt mit einer hellen Seerose auf einem dunklen Teich">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Better Prompt | Schreib, wie du redest.">
+  <meta name="twitter:description" content="Dein Satz wird zu einem fertigen Auftrag für die KI.">
+  <meta name="twitter:image" content="https://noruschen.github.io/Better-Prompt-Web/art/vorschau.png">
+  <meta name="twitter:image:alt" content="Better Prompt mit einer hellen Seerose auf einem dunklen Teich">
+  <link rel="sitemap" type="application/xml" href="./sitemap.xml">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"WebApplication","name":"Better Prompt","url":"https://noruschen.github.io/Better-Prompt-Web/","description":"Ein lokaler Textbaukasten für KI-Aufträge auf Deutsch.","inLanguage":"de-CH","applicationCategory":"ProductivityApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"CHF"}}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="./art/zeichen.svg">
+  <link rel="apple-touch-icon" href="./art/icon.png">
+  <link rel="preload" href="./fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/marcellus-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./stil.css" integrity="sha384-0jW98UphiioX4vbhA8y74oksLnJ83L5OT5Yd8KFpSzx57Ojp+KZXGMshLf607gf1">
+  <link rel="modulepreload" href="./engine.js" integrity="sha384-2jR01OxDqSVGDn2/u0WdCPJjII/LSgcdeZlpUFYq/WSPJ5C18oTC1DL3hDgDttNS">
+  <script type="module" src="./app.js" integrity="sha384-Wgnu8ofZ6NrU7xmJSnkY9Qjn5oLUosJjpNpFiqgAYTHz3NctYG2DcT131ID260z1"></script>
+</head>
+<body>
+  <a class="skip" href="#satz">Zum Eingabefeld</a>
+  <div class="art" aria-hidden="true"><img src="./art/teich.webp" width="2160" height="1040" fetchpriority="high" alt=""></div>
+  <header class="frame mast">
+    <div class="wordmark"><img src="./art/zeichen.svg" width="38" height="38" alt="">Better Prompt</div>
+    <nav aria-label="Werkzeuge">
+      <button id="saved-open" class="quiet" type="button" data-icon="bookmark" aria-haspopup="dialog">Gespeichert</button>
+      <button id="explain-open" aria-label="Hilfe" class="quiet" type="button" data-icon="help" aria-haspopup="dialog">Hilfe</button>
+    </nav>
+  </header>
+  <main class="frame">
+    <section class="intro" aria-labelledby="claim">
+      <h1 id="claim">Schreib, <span>wie du redest.</span></h1>
+      <p>Aus deiner Idee wird ein präziser Prompt, den du direkt in deine KI kopieren kannst.</p>
+    </section>
+    <noscript>Bitte aktiviere JavaScript. Die Texte werden direkt in diesem Browser verarbeitet.</noscript>
+    <div class="desk">
+      <form id="form" autocomplete="off" class="pane composer">
+        <div class="row"><h2><label for="satz">Dein Satz</label></h2><button type="button" id="clear" class="quiet compact" data-icon="again" hidden>Neu</button></div>
+        <div id="input-box">
+          <textarea id="satz" rows="5" maxlength="6000" aria-describedby="error" placeholder="z. B. Die Biene auf meiner Website ruckelt beim Scrollen." autocapitalize="sentences" spellcheck="false"></textarea>
+          <div id="thumbs" hidden></div>
+          <div class="row insert">
+            <button type="button" id="file-btn" class="quiet" data-icon="image">Bild hinzufügen</button>
+            <input id="files" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic" multiple hidden>
+            <span id="count" class="muted" aria-live="off">0 / 6’000</span>
+          </div>
+        </div>
+        <p id="file-state" class="muted status" role="status"></p>
+        <div id="compare" hidden>
+          <div class="comparison" id="overlay">
+            <img alt="Aktueller Stand" id="after">
+            <img alt="Vorlage" id="before">
+            <div id="divider"></div>
+            <span>Vorlage</span><span>Ergebnis</span>
+          </div>
+          <label for="scrub">Bilder vergleichen</label>
+          <input type="range" id="scrub" min="0" max="100" value="50">
+          <p class="muted" id="diff"></p>
+        </div>
+        <details id="details">
+          <summary><span data-icon="tune">Vorgaben ergänzen</span><span class="arrow" data-icon="down"></span></summary>
+          <label for="keep">Was muss bleiben?</label>
+          <textarea id="keep" rows="2" maxlength="1400" placeholder="Zum Beispiel die Gesichter, das Logo und alle Preise"></textarea>
+          <label for="context">Für wen und wofür?</label>
+          <textarea id="context" rows="2" maxlength="1400" placeholder="Zum Beispiel für meine Klasse im ersten Lehrjahr"></textarea>
+          <label class="check"><input type="checkbox" id="literal">Meinen Wortlaut unverändert übernehmen</label>
+        </details>
+        <p class="status warning" id="error" role="alert"></p>
+        <div class="row actions">
+          <div class="length" role="group" aria-label="Länge des Prompts">
+            <button type="button" id="brief" aria-pressed="false">Kurz</button>
+            <button type="button" id="full" aria-pressed="true">Ausführlich</button>
+          </div>
+          <button type="submit" class="primary" id="make">Prompt erstellen<span data-icon="forward"></span></button>
+        </div>
+      </form>
+      <section class="pane samples" id="samples" aria-labelledby="samples-title">
+        <div class="row"><h2 id="samples-title">Ausprobieren</h2><button type="button" id="mix" class="quiet compact" data-icon="shuffle">Andere Beispiele</button></div>
+        <div id="example-list"></div>
+      </section>
+      <section class="pane result" id="result" aria-labelledby="result-title" hidden>
+        <div id="result-top" class="row">
+          <h2 id="result-title" tabindex="-1">Dein Prompt</h2>
+          <div class="actions-right">
+            <button id="save" type="button" class="bare" aria-label="Prompt speichern" title="Auf diesem Gerät speichern" data-icon="bookmark"></button>
+            <button id="copy" type="button" class="primary" data-icon="copy">Kopieren</button>
+          </div>
+        </div>
+        <p id="copy-state" class="status" role="status"></p>
+        <div id="result-info" class="row">
+          <label id="selector"><span data-icon="down"></span><select id="topic" aria-label="Erkanntes Thema ändern"></select></label>
+          <span id="words" class="muted"></span>
+        </div>
+        <div class="correction" id="stale" hidden>
+          <p id="stale-text">Du hast den Auftrag geändert. Erstelle den Prompt erneut, bevor du ihn kopierst.</p>
+          <button type="button" id="refresh" class="small-btn">Neu erstellen</button>
+        </div>
+        <label class="sr" for="prompt">Fertiger Prompt, direkt bearbeitbar</label>
+        <textarea id="prompt" spellcheck="false" autocapitalize="sentences" autocorrect="off" rows="8"></textarea>
+        <p class="muted" id="file-notice" hidden>Der Text enthält die Bildmasse. Lege die Bilder bei deiner KI separat dazu.</p>
+        <div class="row links">
+          <button type="button" class="quiet compact" id="restore" data-icon="undo" hidden>Zurück</button>
+          <button type="button" class="quiet compact" id="download" data-icon="download">Als Textdatei</button>
+          <button type="button" class="quiet compact" id="edit" data-icon="pen">Bearbeiten</button>
+        </div>
+        <fieldset id="options"><legend>Bei Bedarf ergänzen</legend><div id="choices"></div></fieldset>
+        <details id="follow">
+          <summary><span data-icon="reply">Ergebnis nachbessern</span><span class="arrow" data-icon="down"></span></summary>
+          <label for="feedback">Was stört dich am Ergebnis?</label>
+          <textarea id="feedback" rows="3" maxlength="1600" placeholder="Der Schatten sitzt zu weit rechts. Der Rest passt."></textarea>
+          <p class="muted">Die Korrektur übernimmt deinen bisherigen Prompt.</p>
+          <button id="revise" class="small-btn" type="button">Korrektur erstellen</button>
+          <p id="fix-state" class="status warning" role="alert"></p>
+        </details>
+      </section>
+    </div>
+    <p class="sr" role="status" id="live"></p>
+  </main>
+  <footer class="frame">
+    <button type="button" class="quiet compact" id="privacy" data-icon="lock" aria-haspopup="dialog">Deine Eingaben bleiben im Browser</button>
+    <a href="https://github.com/Noruschen/Better-Prompt-Web" target="_blank" rel="noreferrer noopener">GitHub<span data-icon="external"></span></a>
+  </footer>
+  <dialog id="saved" aria-labelledby="saved-title">
+    <div class="row"><h2 id="saved-title">Gespeicherte Prompts</h2><button type="button" class="bare" data-close aria-label="Schliessen" data-icon="close"></button></div>
+    <p>Gespeicherte Texte sind nur in diesem Browser verfügbar. Die Bilder selbst werden nicht gespeichert.</p>
+    <div id="entries"></div>
+  </dialog>
+  <dialog id="explain" aria-labelledby="explain-title">
+    <div class="row"><h2 id="explain-title">So geht’s</h2><button type="button" class="bare" data-close aria-label="Schliessen" data-icon="close"></button></div>
+    <h3>Ein Satz reicht</h3>
+    <p>Beschreibe, was du erreichen möchtest. Falls etwas gleich bleiben muss, kannst du es unter «Vorgaben ergänzen» festhalten. Mit ⌘ und Enter oder Strg und Enter erstellst du den Prompt auch ohne Maus.</p>
+    <h3>Überprüfen und kopieren</h3>
+    <p>Better Prompt kombiniert Sprachregeln mit Fachwissen. Es läuft ohne KI-Dienst. Wenn ein Satz mehrdeutig ist, kannst du direkt beim Ergebnis das erkannte Thema wechseln. Der Prompt lässt sich frei bearbeiten.</p>
+    <h3>Bilder vergleichen</h3>
+    <p>Lege zuerst die Vorlage und dann das Ergebnis dazu. Du kannst die Bilder übereinander betrachten. Die App misst die Pixelmasse, sie erkennt keine Motive oder Personen. Füge die Bilder später selbst bei deiner KI ein.</p>
+    <h3>Zweite Runde</h3>
+    <p>Unter «Ergebnis nachbessern» beschreibst du, was nach dem ersten Versuch noch stört. Den Korrekturauftrag fügst du im selben Chat ein.</p>
+    <h3 id="data-title" tabindex="-1">Deine Daten</h3>
+    <p>Die App sendet deine Texte und Bilder an keinen Server. Nur wenn du auf das Lesezeichen tippst, wird der Text auf diesem Gerät im Browser gespeichert. Gespeicherte Texte kannst du einzeln entfernen. Auf gemeinsam genutzten Geräten können andere Nutzer desselben Browserprofils sie sehen.</p>
+    <p>Die Seite und die Schriften kommen von GitHub Pages. Beim Seitenaufruf protokolliert GitHub unter anderem deine IP-Adresse. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection" target="_blank" rel="noreferrer noopener">Informationen von GitHub</a></p>
+    <p>Figtree und Marcellus stehen unter der SIL Open Font License. <a href="./fonts/figtree-OFL.txt" target="_blank" rel="noreferrer noopener">Figtree</a> · <a href="./fonts/marcellus-OFL.txt" target="_blank" rel="noreferrer noopener">Marcellus</a></p>
+  </dialog>
+  <dialog id="decision" aria-labelledby="dec-title">
+    <h2 id="dec-title">Entwurf ersetzen?</h2>
+    <p id="dec-text"></p>
+    <div class="confirm"><button class="quiet" type="button" data-close>Abbrechen</button><button class="primary" type="button" id="proceed">Ersetzen</button></div>
+  </dialog>
+</body>
+</html>

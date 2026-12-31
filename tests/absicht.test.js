@@ -83,3 +83,43 @@ test('Lange Aufträge bleiben erhalten und ergeben keine Platzhalter',()=>{
   const t=compose({source:s}).text;
   assert.ok(t.startsWith(s.trim()));assert.doesNotMatch(t,/undefined|\[object Object\]|NaN/);
 });
+test('Technische Druckgrösse ist keine Bildidee',()=>{
+  for(const s of ['Langt das Foto 1920 x 1080 auf 18 x 12 cm bei 260 ppi?','Wie gross kann ich 3400 × 1600 Pixel bei 300 ppi drucken?','Eine Aufnahme mit 1200 px für 85 mm, wie viele ppi?']){
+    const x=compose({source:s});assert.equal(x.kind,'pdf');assert.match(x.text,/Achse/);assert.doesNotMatch(x.text,/Szene|Motiv.*Kamera/);
+  }
+});
+test('Bügelverschluss erzeugt keine Hinweise zu Kleidung',()=>{
+  const x=compose({source:'Produktbild einer Glasflasche mit Bügelverschluss. Das Fenster ist rechts, ohne Schrift.'});
+  assert.equal(x.kind,'product');assert.match(x.text,/Licht kommt von rechts/);
+  assert.doesNotMatch(x.text,/Webstruktur|Kleiderbügel|Falten|Stoff|Etikett/);
+});
+test('Bei einer Entfernung zuerst die richtige Seite klären',()=>{
+  const s='Nur den Ohrring links entfernen. Haare unverändert.';
+  const x=compose({source:s});
+  assert.equal(x.kind,'retouch');assert.match(x.text,/Bildseite/);assert.match(x.text,/Originalbild/);
+  assert.doesNotMatch(compose({source:s,images:[{width:1000,height:500}]}).text,/Fehlt das Originalbild/);
+});
+test('Ein Widerspruch führt vor der Textarbeit zu einer kurzen Frage',()=>{
+  const t=compose({source:'Kürze den Text auf 30 Wörter. Der Wortlaut soll vollständig unverändert bleiben.'}).text;
+  assert.match(t,/Passagen streichen/);assert.doesNotMatch(t,/Ersetze unklare|fertige Textfassung/);
+});
+test('Eine Formel lässt Nullwerte zu',()=>{
+ const t=compose({source:'Excel-Formel für D7 mal E7. Wenn leer, leer lassen, sonst Zahl inklusive 0.'}).text;
+ assert.match(t,/Zahl 0/);assert.match(t,/Formel/);assert.doesNotMatch(t,/Division/);
+});
+test('Stückzahlen lösen keine unbestellten Zuschläge aus',()=>{
+ const t=compose({source:'Offerte für 25 Karten. 1 h à CHF 100, Material CHF 10.'}).text;
+ assert.match(t,/Preis pro Stück/);assert.doesNotMatch(t,/Spanne|Korrekturrunden/);
+});
+test('Schweizerdeutsch und Freigabe ohne Zusage',()=>{
+ const t=compose({source:'schrib de kundin e mail, wenn ich bis 12.15 das ok ha chame am montag liefere. nüt verspräche'}).text;
+ assert.match(t,/Wenn ich bis 12\.15/);assert.match(t,/Montag möglich/);assert.doesNotMatch(t,/Wenn eine kurze Nachricht/);
+});
+test('Mehrteilige Dateinamen bleiben nach einem Satzende unverändert',()=>{
+  for(const f of ['fassung01.klein.v02.pdf','export_v4.07.tiff','äpfel-2027.v2.indd','app.light-mode.ts','neu.2028.b015.zip']){
+    for(const brief of [false,true]){
+      const s='Prüfe den Beschnitt. '+f;
+      assert.ok(compose({source:s,brief}).text.includes(f),f);
+    }
+  }
+});

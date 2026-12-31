@@ -140,3 +140,19 @@ test('Pauschale und Stückpreis sind getrennte Beträge',()=>{
  const t=compose({source:'Offerte für 40 Tassen für je 5 fr und einmalig 30 fr Einrichtung.'});
  assert.match(t.text,/genau einmal/);assert.doesNotMatch(t.text,/Spanne/);
 });
+test('Eine einzelne technische Frage löst keine Gesamtprüfung aus',()=>{
+ const a=compose({source:'Sind die Fonts in der PDF eingebettet? Nur das prüfen.'}).text;
+ assert.match(a,/Untergruppen/);assert.doesNotMatch(a,/Beschnitt|Auflösung|Farbräume/);
+ const b=compose({source:'Prüfe nur Beschnitt im PDF. Endformat 100 x 140 mm.'}).text;
+ assert.match(b,/Bildinhalt/);
+});
+test('Farbsaum und Buntstiftzeichnung bekommen eine passende Anleitung',()=>{
+ const t=compose({source:'Beim Foto den weissen Saum am Haar entfernen.'}).text;
+ assert.match(t,/Kontur/);assert.doesNotMatch(t,/verdeckt/);
+ const i=compose({source:'Ein Kinderbuchbild mit Buntstiften gemalt.'}).text;
+ assert.match(i,/Schraffur/);assert.doesNotMatch(i,/Kamera|Lichtquelle/);
+});
+test('Mengen und Stückpreise für die Kalkulation erkennen',()=>{
+ const r=compose({source:'Was muss ich verlangen für 50 Pins zu je CHF 1.50 plus CHF 15 einmalig?'});
+ assert.equal(r.kind,'quote');assert.match(r.text,/Menge mal Stückpreis/);
+});

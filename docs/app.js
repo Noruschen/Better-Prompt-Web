@@ -1,4 +1,4 @@
-import {compose, topics, infer, revise, wordCount, optionsFor, printSize} from './engine.js?v=c9e1c742df05';
+import {compose, topics, infer, revise, wordCount, optionsFor, printSize} from './engine.js?v=1ad6219887a6';
 
 const $ = id => document.getElementById(id);
 const el = (tag,cls='',text='') => {
@@ -119,7 +119,7 @@ function setShort(x){
   $('full').setAttribute('aria-pressed',String(!x));
 }
 function showChoices(k){
-  const available=optionsFor(k,$('satz').value);
+  const available=optionsFor(k,[$('satz').value,$('keep').value].filter(Boolean).join('. '));
   $('options').hidden=mode!=='main'||!available.length;
   $('choices').replaceChildren(...available.map(item=>{
     const b=el('button');b.type='button';const yes=options.includes(item.label);

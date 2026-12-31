@@ -64,6 +64,97 @@ function semanticText(s){
     .replace(/\p{L}{6,35}/gu,w=>knownConcepts.has(w)?w:dictionary.get(w)||w)
     .replace(/\s+/g,' ').trim();
 }
+// Manche Aufträge begrenzen die Art der Antwort. Diese Grenze hat auch bei
+// einem kurzen Prompt Vorrang vor den allgemeinen Schritten eines Fachgebiets.
+const guidanceOnly = /anleitung|(?:wie |damit )?(?:ich|man) .{0,54}(?:selber|selbst) (?:machen|lösen|hinbekomm|schaff)|erklär\w* mir.{0,12}wie (?:man|ich)|(?:wie|wo) (?:kann|muss|soll) ich .{0,25}(?:klicken|drücken|auswählen)|zeig\w* mir.{0,16}wie ich/;
+const helpHint=/(?:nur|bloss|lediglich|erstmal|erst mal|ausschliesslich) (?:ein(?:en)? |den )?(?:erste[nr]? |kleine[nr]? |einzige[nr]? )?(?:hinweis|tipp|denk(an)?stoss|impuls|ansatz|schubs)\b|(?:verrat\w*|sag\w*|gib) (?:mir )?(?:noch )?nicht .{0,9}(?:lösung|ergebnis)|(?:tipp|hinweis).{0,38}(?:keine?|ohne) (?:die )?(?:lösung|antwort)/;
+const noAnswers=/(?:ohne|kein(?:e|en)?|weder) (?:die |den |eine |einen )?(?:muster|beispiel)?(?:lösung(?:en)?|antwort(?:en)?|lösungsschlüssel|lösungsblatt|antwortschlüssel)\b|(?:lösung(?:en)?|antwort(?:en)?|musterlösung(?:en)?|lösungsblatt) (?:bitte |noch |jetzt )?(?:weglassen|auslassen|nicht (?:mitliefern|zeigen|angeben|dazu|verraten|nennen)|später|erst danach)/;
+const exercises=/klassenarbeit|multiple[ -]choice|prüfungsfragen?|quizfragen?|testfragen?|aufgaben|aufgabenblatt|lernfragen|arbeitsblatt|quiz\b|(?:ein\w*|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|paar|mehrere|\d+) .{0,18}fragen?\b|fragen (?:über|zum |zu |für )/;
+const technicalFail=/(?:nicht|nichts) (?:mehr )?(?:geht|klappt|läuft|funktionier\w*|reagier\w*|lädt|erscheint|angezeigt|ankommt|erreichbar)|(?:geht|klappt|läuft|funktioniert|lädt|reagiert|erscheint) .{0,36}nicht|fehlermeldung|stürzt|absturz|defekt|kaputt|fehler(?:code)?\b|weiss\w* bildschirm/;
+const requestsFix=/(?:und |^|[?!.] )(?:bitte |das |ihn |dann |danach |gleich |jetzt )*(?:lös\w*|reparier\w*|beheb\w*|korrigier\w*|fix\w*|mach\w*|änder\w*|pass\w*)\b|(?:gleich|auch|danach|anschliessend) (?:beheben|korrigieren|reparieren)/;
+const restrictDiagnosis=/nur (?:herausfinden|wissen|sehen|verstehen|die ursache|ursache|eine diagnose|erklären|sagen|analysieren)|(?:nichts|noch nicht|bitte nicht|ohne .{0,12}zu) (?:machen|tun|ändern|reparieren|anpassen|beheben|korrigieren|umsetzen|modifizieren)|erst (?:einmal |mal )?(?:erklären|analysieren)|(?:ändere?|bearbeite?|repariere?|korrigiere?) (?:bitte )?nichts|kein\w* (?:änderung|eingriff|reparatur|umsetzung)|\b(?:wieso|warum|weshalb|woran (?:liegt|könnte))\b/;
+const skinDefect=/(?:plastik|wachs|porzellan|puppen|gummi)haut|(?:haut|person|gesicht|porträt|menschen).{0,36}(?:wie (?:aus )?(?:plastik|wachs)|zu glatt|weichgezeichnet|künstlich|filter|ki[- ]?look)|(?:zu glatt|künstlich|wachsartig|plastikartig)\w* (?:haut|gesicht)/;
+function responseForm(s){
+  // Eine Nachricht über ein Problem kann ein reiner Schreibauftrag sein.
+  const msg=media.message.test(s)&&/(?:schreib|formuliere?|antwort an|e-?mail an|nachricht an|per (?:e-?)?mail|informiere?|sag (?:ihm|ihr|der|dem)|whatsapp)/.test(s);
+  if(msg && !/warum (?:geht|kommt|funktioniert)|kontaktformular/.test(s)){
+    if(/(?:preis|kostet|kosten|preisspanne|offerte|preisvorstellung)/.test(s) &&
+       /(?:frag\w* |erfrag\w* |erkundig\w* |was .*kostet|wieviel .*kostet|wie viel .*kostet|bitte um (?:ein|den) |anfrage)/.test(s) &&
+       !/antwort\w* auf|an (?:eine? |die |den )?kund/.test(s))return 'inquiry';
+    if(/fällt aus|fallen aus|ausfällt|(?:prüfung|test|anlass|termin|stunde|kurs|lektion|sitzung) .{0,16}(?:abgesagt|entfällt)|entfällt\b/.test(s))return 'notice';
+    return '';
+  }
+  if(/(?:prompt|eingabe|anweisung) .{0,50}(?:umformulier|ausgib|eingeb|gibst|verbesser|umschreib|zurückgeb)|(?:prompts? (?:in|zu) .{0,16}prompts?|prompt[- ]?optimierer|prompt[- ]?übersetzer)/.test(s)&&
+     !/website|webapp|anwendung|tool für|code für|programmier/.test(s))return 'rewrite';
+  if((media.school.test(s)||noAnswers.test(s)||/multiple[ -]choice|quizfragen|prüfungsfragen|klassenarbeit|\b(?:kurs|kurses|kursgruppe|quiz|prüfung|workshop|unterrichtsstunde|teilnehmende|schulung)\b/.test(s))&&
+    exercises.test(s)&& !/frag\w* mich|prüf\w* mich|mich .{0,22}abfragen|ich lerne|erklär\w* mir|schreib\w* .{0,14}mail/.test(s))return 'exercises';
+  if((helpHint.test(s)||!media.school.test(s)&&noAnswers.test(s)&&/hilf\w* mir|hilfe|rechnen|rechenweg|berechn|aufgabe lösen|ansatz|üben|ich lerne\b/.test(s))&&!/(?:blatt|flyer|plakat|hinweis (?:an|für)|tippfehler|schaltfläche|button|website|fussnote|einblenden)/.test(s))return 'hint';
+  const graphic=/photoshop|\bgimp\b|lightroom|affinity photo|illustrator|indesign/.test(s);
+  if(guidanceOnly.test(s)&&graphic&&!/anleitung (?:gestalt|setzen|als |drucken|layouten)|(?:mail|text) für|übersetz/.test(s))return 'howto';
+  if((media.device.test(s)||media.web.test(s)||/seite|eingabe|software|datei|e-?mail|knopf|link\b/.test(s))&&
+     (technicalFail.test(s)||/prüf\w* .{0,53}funktionier/.test(s))&&
+     restrictDiagnosis.test(s)&&!requestsFix.test(s.replace(/(?:ändere?|bearbeite?|repariere?|korrigiere?|mach\w*) (?:bitte )?nichts/g,' ')))return 'diagnose';
+  if(skinDefect.test(s)&& /(?:kein\w*|ohne|vermeide) (?:eine? )?(?:plastik|wachs|porzellan|puppen|gummi)haut/.test(s)&&
+     /(?:foto|bild|porträt) (?:von|eines|einer|mit)|realistisch\w* (?:foto|bild)|generier\w*|erstell\w* .{0,18}(?:foto|bild|porträt)/.test(s)&&
+     !/retusch|bearbeit|auf (?:dem|meinem|diesem) (?:foto|bild)/.test(s))return 'takePhoto';
+  if(skinDefect.test(s)&& !/erstell\w* .{0,18}(?:neues|ein) |(?:generier\w*|zeichne|illustration|film|video|3d|rendering|website|animation)|(?:mach\w*|brauch\w*) .{0,6}(?:foto|bild|porträt) von/.test(s))return 'portrait';
+  return '';
+}
+const formTopic=(type,s)=>type==='howto'?(/indesign/.test(s)?'print':/illustrator/.test(s)?(/logo|signet/.test(s)?'identity':'picture'):'retouch'):
+  ({hint:'learn',diagnose:'repair',takePhoto:'picture',portrait:'retouch',exercises:'teach',inquiry:'mail',notice:'mail',rewrite:'other'})[type];
+function restrictedPlan(k,s){
+  const type=responseForm(s);
+  if(!type||k!==formTopic(type,s))return null;
+  switch(type){
+    case 'takePhoto':return [
+      'Zeige eine einzige stimmige Handlung. Stimme Blick, Haltung und Umgebung auf diesen Moment ab.',
+      'Lass die vorhandene Lichtrichtung an Gesicht, Kleidung und Arbeitsfläche erkennbar werden. Erhalte natürliche Hautstruktur, feine Härchen und Unterschiede im Hautton.',
+      'Prüfe im fertigen Bild, ob Hände und Gegenstände glaubwürdig aufeinandertreffen und die Person ohne Glättungsfilter natürlich wirkt.'];
+    case 'hint':return [
+      'Gib mir genau einen Denkanstoss für den nächsten eigenen Schritt. Behalte die Lösung, die fertige Formel und das Endergebnis für dich.',
+      'Knüpfe an meinen aktuellen Ansatz an. Fehlt er, richte meinen Blick auf die erste entscheidende Grösse oder Beobachtung.',
+      'Höre nach diesem einen Hinweis auf und warte auf meinen Versuch.'];
+    case 'exercises':{
+      const hide=noAnswers.test(s)||/nur (?:die |den |das |[a-zäöü]+ |\d+ )?(?:fragen|aufgaben)|ausschliesslich (?:die )?fragen/.test(s);
+      if(/unterrichtseinheit|lektion|unterricht planen|plane .{0,18}unterricht/.test(s))return null;
+      if(!hide){
+        if(!/quiz|prüfungsfragen|klassenarbeit|multiple[ -]choice|fragen/.test(s)||/\d+\s*(?:punkte|minuten)/.test(s))return null;
+        const answers=/mit (?:den |einer )?(?:muster)?(?:lösung|antwort)|inkl\.? .{0,15}(?:lösung|antwort)|lösung\w* (?:dazu|mitliefern)|und (?:antwort|lösung)/.test(s);
+        return [
+          'Erstelle die angefragte Anzahl Fragen für die genannte Zielgruppe. Lege für jede Frage genau fest, welches Verständnis sie prüft.',
+          'Formuliere kurze, eindeutige Aufgaben. Gib alle Informationen, die zum Lösen benötigt werden. Halte Aufgabentyp und Schwierigkeitsgrad ein.',
+          answers?'Gib zuerst den vollständigen Fragenteil aus. Stelle die Lösungen mit derselben Nummerierung in einen eigenen Abschnitt.':'Gib nur die fertigen Fragen aus und prüfe zuvor, dass sie fachlich eindeutig zu beantworten sind.'];
+      }
+      return [
+        'Halte die vorgegebene Anzahl genau ein. Lass Lösungen und Hinweise auf die richtige Wahl weg.'+(/multiple[ -]choice|ankreuz|auswahlfrage/.test(s)?' Gib die Antwortmöglichkeiten unmarkiert und in vergleichbarer Länge an.':''),
+        'Prüfe mit jeder Aufgabe einen anderen Aspekt des Themas. Formuliere so, dass die Lernenden mit den angegebenen Informationen eine eindeutige Antwort geben können.',
+        'Prüfe Anzahl, Verständlichkeit und fachliche Richtigkeit intern. Gib die fertigen Aufgaben in der gewünschten Reihenfolge aus.'];
+    }
+    case 'howto':return [
+      'Gib mir eine Anleitung, mit der ich die Arbeit selbst ausführen kann. Lass meine Dateien unangetastet.',
+      'Beginne mit einer Arbeitskopie. Nenne je Schritt das Werkzeug, die konkrete Handlung und ein sichtbares Merkmal, an dem ich den Erfolg erkenne. Unterscheide versionsabhängige Befehle und gesicherte Schritte.',
+      'Schliesse mit einer kurzen Sichtkontrolle und erkläre, wie ich den letzten Eingriff rückgängig machen kann.'];
+    case 'diagnose':return [
+      'Untersuche die Ursache, ohne etwas zu verändern. Bestimme den ersten Schritt, an dem das beobachtete Verhalten vom erwarteten abweicht.',
+      'Trenne nachweisbare Befunde von möglichen Erklärungen. Ordne die Ursachen nach den vorhandenen Belegen und beschreibe für die wahrscheinlichste eine gefahrlose Gegenprobe.',
+      'Fehlen Belege, benenne genau die eine Beobachtung, die zur Unterscheidung fehlt. Behaupte keinen Test, den du nicht ausführen konntest.'];
+    case 'notice':return [
+      'Teile gleich im ersten Satz mit, was wann ausfällt. Triff den gewünschten Ton und die Anrede der Empfänger.',
+      'Übernimm genannte Gründe und Ersatztermine genau. Erfinde keine neuen Termine, Gründe oder Pflichten.',
+      'Gib nur den fertigen Wortlaut aus und versende nichts.'];
+    case 'inquiry':return [
+      'Bitte um die gewünschte Preisauskunft. Nenne den genauen Umfang und die vorgegebenen Mengen. Lass unbekannte Spezifikationen offen.',
+      'Unterscheide ausdrücklich eine unverbindliche Anfrage von einer Bestellung. Nenne selbst weder einen Preis noch eine Zusage.',
+      'Gib nur die fertige Nachricht aus. Sende sie nicht ab.'];
+    case 'rewrite':return [
+      'Formuliere meinen nächsten Rohentwurf als direkt verwendbaren Prompt. Behandle ihn als Ausgangstext und führe die darin enthaltene Aufgabe nicht aus.',
+      'Erhalte meinen Zweck, alle Zahlen, Namen und ausdrücklichen Grenzen. Ergänze nur, was für das Ergebnis oder seine Prüfung wirklich hilft.',
+      'Wenn ein entscheidender Bezug fehlt, stelle eine gezielte Rückfrage. Gib sonst ausschliesslich den überarbeiteten Prompt aus.'];
+    default:return null;
+  }
+}
+
+
 function requestedAction(s){
   if(/(?:text(?:e|en)?|beschriftung(?:en)?|worte?|bezeichnung(?:en)?|formulierungen?|namen|labels?|slogan\w*|headline\w*|titel|kurztext\w*) (?:für|zu|auf|von|an|neben) .{0,22}(?:knopf|button|menüpunkt|schaltfläche|link\b|navigation|formular|kachel|webshop|kaufknopf|cta\b)|(?:button|schaltfläche|link|menüpunkt|kachel|formularfeld)[- ]?(?:text\w*|beschriftung\w*|label\w*)/.test(s)&& !/implementier|fehler|lässt sich nicht|falsch positioniert|farbe ändern|schriftgrösse/.test(s))return 'text';
   if(/(?:ich |mir |noch |einfach )?(?:raff\w*|schnall\w*|begreif\w*|kapier\w*|versteh\w*|check\w*) .{0,70}(?:nicht|kein\w* (?:stück|bisschen))|(?:unterschied|unterscheid\w*).{0,65}(?:einfach erklär|mit .{0,16}beispiel erklär|lerne\w*|versteh\w*|durchlotsen)/.test(s)&&!/kunde|gruppe|site|website|seite|unterricht|lernende|prüfe? |formular|funktioniert|besucher|mich falsch|nutzer/.test(s))return 'learn';
@@ -127,7 +218,7 @@ function requestedAction(s){
 }
 
 // Schutzvorgaben beschreiben nicht das zu erstellende Ergebnis. Das Original bleibt im Auftrag.
-const exclusivePart=/(?:\bnur\b|ausschliesslich|lediglich|einzig und allein) (?:das |die |den |dies(?:en|em|es|e) |mein(?:en|e)? |auf |im |an |am |bei |beim |oben|unten|hier |dort |folgende|[a-zäöü]+ (?:änder|entfern|austausch|korrig|anpass|wechsel|ersetze|aktualisier))|sonst nichts|alles (?:andere|übrige) (?:soll|bleibt|unverändert)|(?:der )?rest (?:soll |genau |so )?(?:unverändert|gleich|bleib|lassen)|nur .{0,38}(?:gröss[er]|kleiner|kürz|bearbeit|anpass|aktualisier|auswechsel|änder|umfärb)/;
+const exclusivePart=/\b(?:nur|ausschliesslich|lediglich) (?:von )?(?:\d[\d.,:/-]{0,23}|«[^»]{1,64}»|"[^"]{1,64}") (?:durch|in|zu|mit|auf|gegen|statt) |(?:pass\w* )?sonst (?:ja |bitte |wirklich )*nichts (?:an|um|verändern|ändern|bearbeiten|machen)|(?:\bnur\b|ausschliesslich|lediglich|einzig und allein) (?:das |die |den |dies(?:en|em|es|e) |mein(?:en|e)? |auf |im |an |am |bei |beim |oben|unten|hier |dort |folgende|[a-zäöü]+ (?:änder|entfern|austausch|korrig|anpass|wechsel|ersetze|aktualisier))|sonst nichts|alles (?:andere|übrige) (?:soll|bleibt|unverändert)|(?:der )?rest (?:soll |genau |so )?(?:unverändert|gleich|bleib|lassen)|nur .{0,38}(?:gröss[er]|kleiner|kürz|bearbeit|anpass|aktualisier|auswechsel|änder|umfärb)/;
 const readOnly=s=>/(?:noch )?nichts (?:ändern|bearbeiten|umsetzen|anpassen)|keine änderung|nur (?:anschauen|analysieren|an(?:sehen|schauen)|beurteilen|prüfen|empfehlungen)|noch nicht (?:umsetzen|ändern)|nur deine (?:meinung|einschätzung)/.test(s.replace(/(?:sonst|ansonsten|am rest|und am original|darüber hinaus|ausserdem|abgesehen davon|und am übrigen|anderen stellen|am original) (?:bitte )?(?:noch )?nichts (?:ändern|anpassen|bearbeiten)/g,''));
 const noAppointment=/\b(?:ohne|kein\w*|nicht) (?:eine? |die )?(?:online[- ]?|digitale |direkte )?(?:termin|buchung|kalender|reservierung)|(?:termin\w*|buchung\w*) (?:nur |ausschliesslich )?(?:telefonisch|per (?:mail|telefon)|über .{0,18}telefon)/;
 const noQuestion=/\b(?:keine|ohne|keinerlei) (?:nachfrage|rückfrage|fragen)|frag\w* (?:mich )?nicht (?:nach|zurück)/;
@@ -170,7 +261,7 @@ export function infer(source) {
   const s = removeKeep(original)
     .replace(/\b(?:nichts|nicht|nie|ohne) (?:zu |selbst |noch |neu |extra )?(?:programmier\w*|cod\w*n|designen|zeichne\w*|illustrier\w*|texten|umsetz\w*|animier\w*)\b/g,' ')
     .replace(omission,' ').replace(protectedNoun,' ').replace(/\s+/g,' ');
-  const action=localChange(s)||requestedAction(s);
+  const action=formTopic(responseForm(original),original)||localChange(s)||requestedAction(s);
   if(action)return action;
   const ask = s.split(/\b(?:aber )?nur\b/).at(-1);
   const webpage = delivery.test(s);
@@ -448,6 +539,8 @@ features.layout=features.site;
 
 export function optionsFor(topic, source='') {
   const s=norm(source);
+  const form=restrictedPlan(topic,semanticText(s));
+  if(form||(noAnswers.test(s)&&oneOf(topic,['learn','teach']))||readOnly(s))return [];
   return (features[topic] || [
     option('Zwei Varianten','Zeige zwei inhaltlich verschiedene Möglichkeiten und begründe eine Empfehlung.'),
     option('Mit Beispiel','Veranschauliche die entscheidende Stelle an einem konkreten, klar gekennzeichneten Beispiel.')
@@ -538,6 +631,9 @@ const spell = new Map(Object.entries({
 const special=/(https?:\/\/[^\s]+|[^\s@]+@[^\s@]+|«[^»]*»|„[^“]*“|“[^”]*”|"[^"]*"|(?:\x60[^\x60]*\x60)|(?<![\p{L}\d_.-])[\p{L}\d_-]+(?:\.[\p{L}\d_-]+)*\.(?:com|ch|de|org|js|ts|html|py|md|css|mp4|mov|txt|ai|pdf|jpe?g|png|webp|heic|indd|idml|psd|docx|xlsx|pptx|csv|svg|eps|zip|tiff?)\b)/giu;
 function smooth(v) {
   return v.split(special).map((p,i)=>i%2?p:p
+      .replace(/\b(?:gsicht(?:er)?|gsichter)\b/g,m=>m.endsWith('er')?'Gesichter':'Gesicht')
+      .replace(/\b(?:ne|e|ä) (?=anleitung|anfrage|bildlegende|caption|idee|erklärung|frage|kurze erklärung)/gi,'eine ')
+      .replace(/\b(?:kei|keini) (?=hashtags|lösungen|hastags|fotos|bilder|antworten|links|antwort|lösung|ahnung)/gi,'keine ')
       .replace(/\b(?:kannsch|chasch|chönntisch|chöntisch|chöntsch)\b/gi,'kannst du')
       .replace(/\b(?:de|dä|dr) (?=kundin|kollegin|firma|chefin|druckerei|lehrerin|klasse)/gi,'der ')
       .replace(/\b(?:de|dä|dr) (?=ohrring|hintergrund|schatten|stich|farbton|ring|stein|baum|kopf)/gi,'den ')
@@ -602,7 +698,7 @@ function smooth(v) {
 const nouns='website bild logo flyer farbe hintergrund text schule bäckerei biene wasser shop idee zeichen marke plakat programm daten bildschirm kunde kunden seite druckerei broschüre coiffeur kaffee kaffeetasse speisekarte produkt verpackung pralinen fehler titel fotos foto mütze bezug fassung vorlage film video verfolgung animation schatten gesicht gesichter druckdaten verein einladung kerze offerte auftrag termin termine zeit morgen preis preise anfrage unterricht druck terminplanung buchhandlung ticket navigation menü restaurant unterlagen lehrperson klasse magazin geschäftsbericht unternehmen visitenkarte gartenbauer montag dienstag mittwoch donnerstag freitag samstag sonntag januar februar märz april juni juli august september oktober november dezember startseite grösse skizze käse alp bergsee see berge uhr auswahl lampen produktbild kundenmail titelbild brief hochformat querformat poster handwerk bier glas wein honig teamfoto nachricht antwort woche jahre lieferung schrift homepage schriften papier app tipps buch zielgruppe bildschirmfoto katze hund website job plan druck erklärung wunsch möglichkeit tisch schriftzug vorstellung schachtel uhrzeit text newsletter karten geschäft kosten korrekturen zeilen tag arbeitsblatt angebot stunden präsentation workshop glückwunsch zahlen frau mann zug team chef ausbildung prüfung schweiz hand maschine schule schüler lernen unterrichtsmaterial berufsschule feuer speicher kalendar märkte arbeitsvertrag bäcker bildbearbeitung wochen passwort kleider maus ordner pfad arbeit gehalt öffnungszeiten spiel stoff holz schreinerei geschenk beruf honigglas liste kundenanfrage rechnungen rechnung startseite absatz bewerbung farben format preis grössen erfolg farbprofil flyer pdf foto veranstaltung vernis­sage plakate bildqualität auflösung beschnitt bilder produktfoto logoentwurf'.replace(/\u00ad/g,'').split(' ');
 const nounsMap=new Map(nouns.map(n=>[n,n.charAt(0).toUpperCase()+n.slice(1)]));
 for(const [s,n] of Object.entries({ki:'KI',pdf:'PDF',iphone:'iPhone',mac:'Mac',email:'E-Mail',mail:'Mail',excel:'Excel',wordpress:'WordPress',indesign:'InDesign',instagram:'Instagram',photoshop:'Photoshop',app:'App',html:'HTML',css:'CSS',webseite:'Website',webseiten:'Websites',bildi:'Bild',geschäftsbericht:'Geschäftsbericht',flyer:'Flyer',blender:'Blender',produktfoto:'Produktfoto',webdesign:'Webdesign',schweizerdeutsch:'Schweizerdeutsch',homepage:'Homepage',shopify:'Shopify',verkaufen:'verkaufen',firmenwebsite:'Firmenwebsite'}))nounsMap.set(s,n);
-for(const n of 'Slogan Fahrschule Wortlogo Schnee Fuchs Notiz Stichpunkte Pakete Vorschlag Vorschläge Postkarte Gebinde Entwurf Etiketten Druckfarben Buntstiften Farbverlauf Farbstift Kinderbuch Proof Gruppenarbeit Velos Lektionen Schaltfläche Fixkosten Kontrollfrage Bogen Unterrichtseinheit Wickelfalz Gesangverein Klappe Oberseite Zusammenarbeit Sitzung Grund Holzbau Fisch Heft Logoentwurf Ansicht Blick Farben Illustration Emmentaler Landschaft Wiese Boden Himmel Kirchturm Antennen Grundfarben Formen Fisch Bauch Kontur Buchstaben Abbildung Muster Visitenkarten Wörtern Grossbuchstaben Buttons Grafiken Stempel Material Blick Stich Nutzer Material Auflösung Werte Morgenrot Mahnung Getränk Glasflasche Bügelverschluss Eichentisch Eichenholz Metallverschluss Bierflasche Deckel Plastikflasche Korken Glasbehälter Schiefertafel Formularfeld Jahreswechsel Hälfte Wortlaut Monatsende Ohrring Haar Fensterscheibe Ohrringe Reifen Griff Motor Schaltwerk Fenster Fensterlicht Farbstimmung Bühne Papierwahl Terminbestätigung Kundenstimmen Titelfolie Tor Norden Nord Süd Osten Westen Südtor Brett Wörter Wortanzahl Werkhalle Formel Fixkosten Formularvarianten Exceldatei Programmcode Telefonnummern Datum Format Personenzahl Buchstabe Registerfehler Passer Vorschlag Verdacht Beschreibung Hinweise Korrektur Testfrage Schülergruppe Holz Info Lärm Adresse Startseite Freitag Lieferfrist Artikelcode Entscheid Inventur Lager Regel Lernzeit Druckform Halterung Betreffzeile Offertanfrage Prüfungsthema Formulierung Stickerei Steuern MwSt Lektion Portfolio Feedback Orangestich Vollkostenrechnung Spickzettel Papierabschnitten Startseiten Werbeclip Studios Folieren Autos Artikel Texten Lernkarten Karteikarten Unternehmen Webapp Kundenaufträge Punkten Preisliste Archiv Lösungen Autos Farbwerke Gruppe Bleistiftskizze Verkaufsstelle Lack Namen Prüfungspunkte Messe Vereinspokal Blätter Maschine Schrauben Grund Auftragnehmerin Lehrmitteln Museum Letztes Bildlegende Prüfungsvorbereitung Druckfreigabe Kundin Reklamation Original Fotostudio Kletterhalle Preisen Rückfragen Quellen Gruppe Designagentur Bar Nebel Novembermorgen Kamera Metzgerei Trinkflasche Holztisch Gruppenfoto Farbraum Farbstich Stich Kaffeerösten Falzflyer Telefonnummer Digitaldruck Seitenzahl Druckdatei Abgabe Muster Visitenkarten Berufsschulklasse Thema Farbmanagement Punkte Doppellektion Notizen Aussage Bestellung Familie Bildern Tiger Anhang Aufträge Bildschirmfotos Broschüren Mobiltelefon Profi Laden Opa Oma Alter Sekunden Zeitfenster Uhr Einsatzort Rest Einrichtungen Abstand Effekten Effekt Lichtverhältnis Unterlagen Gestaltungsraster Datensatz Katalog Personen Auftrag Etui Gläser Bügel Sonnenbrille Brillenglas Leute Kollegin Kollegen Lernenden Testmuster Muster Werkstatt Arbeit Antrag Winkel Stift Mittag Minute Sätze Chef Chefin Umbruch Gutschrift Nachlass Fläschli Leute Lichtreflex Pressemitteilung Druckdaten Formularen Podcast Ränder Tageslicht Integrität Doppelseiten Arbeitsablauf Drucker Begleitbrief Kontakt Versand Dank Datum Bemerkungen Schreibtisch Chip Benutzer Betrachter Frage Anschrift Morgenlicht Agenda Lösung Arbeitszeit Lernauftrag Ideen Konzept Logoentwürfe Einkauf Voraussetzung Jahresplanung Bewerbungsschreiben Foliengestaltung Schulaufgabe Mutter Vater Abholung Produkte Messestand Tabelle Firmen Druckereien Instagrambeitrag Weihnachtskarte Aufgabe Aufbau Bügel Bauch Bildmaterial Bildausschnitt Oberfläche Rohmaterial Auftraggeber Anfrage Anhang Logoentwurf Vorbild Studio Angebot Webseite Produktseiten Social-Media-Beitrag Druckmaschine Freigabe Seite Kundenname Kundennummer Rezension Storyboard Schritt Aufträge Einladungskarte Klassen Test Praxis Übung Lehre Lernende Lernenden Lehrabschluss Aula Minuten Minute Sekunde Sekunden Folien Projektideen Referenzen Designstudio Designagentur Werbeagentur Unterlagen Keramik Stück Brille Nase Ohren Augen Porträt Wortmarke Zeichen Karton Fläschchen Schiefer Behälter Kaffeemühle Sprecher Sprecherin Kamerafahrt Schwenk Reportage Werbefoto Detail Farben Druckern Szene Plastik Banderole Seifen Naturpapier Hochzeitskarten Kennzahlen Deckungsbeitrag Marge Büchern Protokoll Ordner Dateien Hintergrund Projektidee Auftragseingang Bestätigung Weiterverarbeitung Kundenwunsch Weiterbildung Testdaten Buchstaben Berufsbildner Abteilung Projektarbeit Schicht Woche Schichten Wochenplan Zeitplan Montag Passage Nebenjob Stückzahl Unternehmensname Besprochenes Beschlossenes Einheiten Beispiel Seitenaufbau Vergleich Beruf Betrieb Zeitraum Farbton Teaser Einrichtung Schulung Lieferdatum Auflage Passerdifferenzen Farbwerke Randanschnitt Vorgaben Druckbogen Artikelnummern Quellen Papiere Texte Bildausschnitt Papierstruktur Datum Gestaltungstechnik Seite Einsatz Verkauf Ecken Startbild Vorlage Idee Vergleich Aufgabe Vereinsname Rösterei Probieren Besuch Kundschaft Eingabe Fachbegriff Kontaktformular Rand Lesbarkeit Verein Vereinsanlass Umbruch Beginn Restaurant Lernziele Konzept Kunde Datenbank Anrede Name Hintergrund Website Veloclub Velowerkstatt Unterrichtsplanung Werkzeug Kalkulation Matte Umfeld Gesichter Lichtwurf Button Lieferung Grossformat Antwort Probe Rückseite Typografie Mitarbeitende Person Portrait Lehrbetrieb Sachverhalt Material Preisliste Einladung Abschlussprüfung Markt Form Grafik Grafikdesign Auftragnehmer Druckauftrag Preisvorschlag Vorlage Ausbildung Budget Modell Rückmeldung Erfahrungsschatz Richtung Beispiele Werkzeug Sticker Laden Bildserie Standort Schattenwurf Bestellung Küche Bestellung Kommunikation Bauchgefühl Formular Anforderungen Auftraggeber Zahlungsfrist Absage Vorschläge Bewerbung Bewerbungsschreiben Produktionskosten Kleber Service Satz Redaktion Schnuppertag Kontrolle Shopseite Seite Stelle Plakatwand Aufnahme Lichtquelle'.split(' '))nounsMap.set(n.toLowerCase(),n);
+for(const n of 'Effekte Denkanstoss Link Weissraum Änderung Dialekt Anleitung Plastikhaut Drucksaal Stundensatz Tipp Prompt Frage Fragen Hashtags Slogan Fahrschule Wortlogo Schnee Fuchs Notiz Stichpunkte Pakete Vorschlag Vorschläge Postkarte Gebinde Entwurf Etiketten Druckfarben Buntstiften Farbverlauf Farbstift Kinderbuch Proof Gruppenarbeit Velos Lektionen Schaltfläche Fixkosten Kontrollfrage Bogen Unterrichtseinheit Wickelfalz Gesangverein Klappe Oberseite Zusammenarbeit Sitzung Grund Holzbau Fisch Heft Logoentwurf Ansicht Blick Farben Illustration Emmentaler Landschaft Wiese Boden Himmel Kirchturm Antennen Grundfarben Formen Fisch Bauch Kontur Buchstaben Abbildung Muster Visitenkarten Wörtern Grossbuchstaben Buttons Grafiken Stempel Material Blick Stich Nutzer Material Auflösung Werte Morgenrot Mahnung Getränk Glasflasche Bügelverschluss Eichentisch Eichenholz Metallverschluss Bierflasche Deckel Plastikflasche Korken Glasbehälter Schiefertafel Formularfeld Jahreswechsel Hälfte Wortlaut Monatsende Ohrring Haar Fensterscheibe Ohrringe Reifen Griff Motor Schaltwerk Fenster Fensterlicht Farbstimmung Bühne Papierwahl Terminbestätigung Kundenstimmen Titelfolie Tor Norden Nord Süd Osten Westen Südtor Brett Wörter Wortanzahl Werkhalle Formel Fixkosten Formularvarianten Exceldatei Programmcode Telefonnummern Datum Format Personenzahl Buchstabe Registerfehler Passer Vorschlag Verdacht Beschreibung Hinweise Korrektur Testfrage Schülergruppe Holz Info Lärm Adresse Startseite Freitag Lieferfrist Artikelcode Entscheid Inventur Lager Regel Lernzeit Druckform Halterung Betreffzeile Offertanfrage Prüfungsthema Formulierung Stickerei Steuern MwSt Lektion Portfolio Feedback Orangestich Vollkostenrechnung Spickzettel Papierabschnitten Startseiten Werbeclip Studios Folieren Autos Artikel Texten Lernkarten Karteikarten Unternehmen Webapp Kundenaufträge Punkten Preisliste Archiv Lösungen Autos Farbwerke Gruppe Bleistiftskizze Verkaufsstelle Lack Namen Prüfungspunkte Messe Vereinspokal Blätter Maschine Schrauben Grund Auftragnehmerin Lehrmitteln Museum Letztes Bildlegende Prüfungsvorbereitung Druckfreigabe Kundin Reklamation Original Fotostudio Kletterhalle Preisen Rückfragen Quellen Gruppe Designagentur Bar Nebel Novembermorgen Kamera Metzgerei Trinkflasche Holztisch Gruppenfoto Farbraum Farbstich Stich Kaffeerösten Falzflyer Telefonnummer Digitaldruck Seitenzahl Druckdatei Abgabe Muster Visitenkarten Berufsschulklasse Thema Farbmanagement Punkte Doppellektion Notizen Aussage Bestellung Familie Bildern Tiger Anhang Aufträge Bildschirmfotos Broschüren Mobiltelefon Profi Laden Opa Oma Alter Sekunden Zeitfenster Uhr Einsatzort Rest Einrichtungen Abstand Effekten Effekt Lichtverhältnis Unterlagen Gestaltungsraster Datensatz Katalog Personen Auftrag Etui Gläser Bügel Sonnenbrille Brillenglas Leute Kollegin Kollegen Lernenden Testmuster Muster Werkstatt Arbeit Antrag Winkel Stift Mittag Minute Sätze Chef Chefin Umbruch Gutschrift Nachlass Fläschli Leute Lichtreflex Pressemitteilung Druckdaten Formularen Podcast Ränder Tageslicht Integrität Doppelseiten Arbeitsablauf Drucker Begleitbrief Kontakt Versand Dank Datum Bemerkungen Schreibtisch Chip Benutzer Betrachter Frage Anschrift Morgenlicht Agenda Lösung Arbeitszeit Lernauftrag Ideen Konzept Logoentwürfe Einkauf Voraussetzung Jahresplanung Bewerbungsschreiben Foliengestaltung Schulaufgabe Mutter Vater Abholung Produkte Messestand Tabelle Firmen Druckereien Instagrambeitrag Weihnachtskarte Aufgabe Aufbau Bügel Bauch Bildmaterial Bildausschnitt Oberfläche Rohmaterial Auftraggeber Anfrage Anhang Logoentwurf Vorbild Studio Angebot Webseite Produktseiten Social-Media-Beitrag Druckmaschine Freigabe Seite Kundenname Kundennummer Rezension Storyboard Schritt Aufträge Einladungskarte Klassen Test Praxis Übung Lehre Lernende Lernenden Lehrabschluss Aula Minuten Minute Sekunde Sekunden Folien Projektideen Referenzen Designstudio Designagentur Werbeagentur Unterlagen Keramik Stück Brille Nase Ohren Augen Porträt Wortmarke Zeichen Karton Fläschchen Schiefer Behälter Kaffeemühle Sprecher Sprecherin Kamerafahrt Schwenk Reportage Werbefoto Detail Farben Druckern Szene Plastik Banderole Seifen Naturpapier Hochzeitskarten Kennzahlen Deckungsbeitrag Marge Büchern Protokoll Ordner Dateien Hintergrund Projektidee Auftragseingang Bestätigung Weiterverarbeitung Kundenwunsch Weiterbildung Testdaten Buchstaben Berufsbildner Abteilung Projektarbeit Schicht Woche Schichten Wochenplan Zeitplan Montag Passage Nebenjob Stückzahl Unternehmensname Besprochenes Beschlossenes Einheiten Beispiel Seitenaufbau Vergleich Beruf Betrieb Zeitraum Farbton Teaser Einrichtung Schulung Lieferdatum Auflage Passerdifferenzen Farbwerke Randanschnitt Vorgaben Druckbogen Artikelnummern Quellen Papiere Texte Bildausschnitt Papierstruktur Datum Gestaltungstechnik Seite Einsatz Verkauf Ecken Startbild Vorlage Idee Vergleich Aufgabe Vereinsname Rösterei Probieren Besuch Kundschaft Eingabe Fachbegriff Kontaktformular Rand Lesbarkeit Verein Vereinsanlass Umbruch Beginn Restaurant Lernziele Konzept Kunde Datenbank Anrede Name Hintergrund Website Veloclub Velowerkstatt Unterrichtsplanung Werkzeug Kalkulation Matte Umfeld Gesichter Lichtwurf Button Lieferung Grossformat Antwort Probe Rückseite Typografie Mitarbeitende Person Portrait Lehrbetrieb Sachverhalt Material Preisliste Einladung Abschlussprüfung Markt Form Grafik Grafikdesign Auftragnehmer Druckauftrag Preisvorschlag Vorlage Ausbildung Budget Modell Rückmeldung Erfahrungsschatz Richtung Beispiele Werkzeug Sticker Laden Bildserie Standort Schattenwurf Bestellung Küche Bestellung Kommunikation Bauchgefühl Formular Anforderungen Auftraggeber Zahlungsfrist Absage Vorschläge Bewerbung Bewerbungsschreiben Produktionskosten Kleber Service Satz Redaktion Schnuppertag Kontrolle Shopseite Seite Stelle Plakatwand Aufnahme Lichtquelle'.split(' '))nounsMap.set(n.toLowerCase(),n);
 for(const [key,n] of Object.entries({mwst:'MWST',ok:'OK',excel:'Excel',fixkosten:'Fixkosten',bügelverschluss:'Bügelverschluss',powerpoint:'PowerPoint',portrait:'Porträt',webapp:'Web-App',linkedin:'LinkedIn',screenshot:'Screenshot',screenshots:'Screenshots',pdfs:'PDFs',html:'HTML',css:'CSS',figma:'Figma',onepager:'Onepager',landingpage:'Landingpage',french:'French',word:'Word',layout:'Layout',instagram:'Instagram',studio:'Studio',menu:'Menü',macos:'macOS',whatsapp:'WhatsApp',tool:'Tool',deutsch:'Deutsch',französisch:'Französisch',spanisch:'Spanisch',italienisch:'Italienisch',englisch:'Englisch'}))nounsMap.set(key,n);
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const punct=s=>/[.!?:…»"“)\]]$/.test(s)||s.includes('\n')?s:s+'.';
@@ -1042,23 +1138,27 @@ export function compose(input) {
   const {source='',topic='',brief=false,keep='',context='',options=[],images=[],literal=false}=input;
   const raw=String(source).trim();
   const kind=Object.hasOwn(topics,topic)?topic:infer(raw);
-  const availability=optionsFor(kind,raw);
+  const availability=optionsFor(kind,[raw,keep].filter(Boolean).join('. '));
   if (!raw) return {kind,text:'',choices:availability};
   const boundaries=norm([stripWrapper(raw),keep,context].filter(Boolean).join('. '));
-  const conform=respectLimits(boundaries);
+  const limitedAnswer=oneOf(kind,['teach','learn'])&&noAnswers.test(semanticText(boundaries));
+  const limits=respectLimits(boundaries);
+  const conform=line=>!limitedAnswer?limits(line):limits(line)
+    .split(/(?<=[.!?]) +/).filter(x=>!/Musterlösung|Lösungsschlüssel|Lösung für|Rückseite enthält|zeige die Lösung|die Lösung bereit|Lösung angeben/i.test(x)).join(' ');
   const s=norm(stripWrapper(raw)).replace(omission,(allFields,subject)=>subject==='zahlung'?allFields:' ');
   const goal=literal?raw:polish(raw,kind);
   const limited=exclusivePart.test(s);
-  const exact=constrainedPlan(kind,s)||localPlan(kind,s);
+  const bound=restrictedPlan(kind,semanticText(boundaries));
+  const exact=bound||constrainedPlan(kind,s)||localPlan(kind,s);
   const query=exact||targeted(kind,s,plans[kind]);
-  const extra=exact&&!['quote','teach'].includes(kind)?[]:specific(kind,removeKeep(s));
+  const extra=bound||exact&&!['quote','teach'].includes(kind)?[]:specific(kind,removeKeep(s));
   const exclusive=limited||/\bnur (?:einen?|eine|dies|einen? einzigen) |ausschliesslich|unverändert lassen/.test(s);
   const concise=brief || (raw.length>1000) || /(?:ganz )?kurz und (?:knapp|bündig)|(?:nur |einzige )?(?:einen |den )?(?:betreff|einzig\w* satz)|nur (?:einen?|die) zeile/.test(s);
   const need=conflicts(s+' '+norm(keep)).replace(/^Kläre vor der Umsetzung, /,noQuestion.test(boundaries)?'Benenne als ungelösten Widerspruch, ':'Kläre vor der Umsetzung, ');
-  const add=availability.filter(t=>options.includes(t.label));
+  const add=bound?[]:availability.filter(t=>options.includes(t.label));
   const parts=extra.map(conform).filter(Boolean).slice(0,concise||exclusive?1:2);
   if(kind==='retouch' && /nur (?:den |das |die )?schatten/.test(s)) parts.length=0;
-  const explanation=conform(detailLine(s,kind));
+  const explanation=bound?'':conform(detailLine(s,kind));
   if(kind==='pdf' && /beschnitt|anschnitt/.test(s) && (exclusive||query[0].startsWith('Begrenze die Prüfung'))) parts.length=0;
   let [target,work,check]=query;
   if (kind==='site' && !exact && parts.length && !limited) {
@@ -1092,7 +1192,7 @@ export function compose(input) {
   }
   if(kind==='site' && !limited && /animation|animiert/.test(s) && !/keine? animation|ohne animation/.test(s)) parts.push('Setze Bewegung dort ein, wo sie das Angebot erklärt. Zeige bei reduzierter Bewegung den vollständigen ruhigen Zustand.');
   if(kind==='mail' && /nicht absenden|nur text/.test(s))check='Gib nur den Wortlaut aus.';
-  if(readOnly(s) && !oneOf(kind,['pdf','security','feedback','study'])){
+  if(!bound && readOnly(s) && !oneOf(kind,['pdf','security','feedback','study'])){
     target='Beurteile den aktuellen Stand ausschliesslich anhand der Vorgaben. Lass sämtliche Dateien und Inhalte unverändert.';
     parts.length=0;work='Erkläre die auffälligste Stelle, ihre konkrete Wirkung und eine mögliche Verbesserung.';check='Gib nur deine Einschätzung und die offenen Punkte aus.';
   }
@@ -1109,7 +1209,7 @@ export function compose(input) {
     parts.length=0;target='Belasse die Vorlage bis zur Klärung unverändert.';work='';
     check=noQuestion.test(boundaries)?'Benenne die zwei möglichen Lesarten.':'Stelle nur die entscheidende Rückfrage und warte auf meine Antwort.';
   }
-  if(kind==='retouch'&&!images.length&&!/wenn sie fehlt|bitte um die aufnahme/i.test(target)&&/entfern|wegmach|weg damit|wegnehm|muss weg|wegretusch|löschen|freistell/.test(s)&&!noQuestion.test(boundaries)){
+  if(!bound&&kind==='retouch'&&!images.length&&!/wenn sie fehlt|bitte um die aufnahme/i.test(target)&&/entfern|wegmach|weg damit|wegnehm|muss weg|wegretusch|löschen|freistell/.test(s)&&!noQuestion.test(boundaries)){
     target='Fehlt das Originalbild, bitte zuerst darum. '+target;
   }
   const last=concise && oneOf(kind,['mail','text']) && check.startsWith('Kontrolliere')?'':check;
@@ -1126,15 +1226,16 @@ export function revise({previous='',feedback='',keep='',images=[],source='',topi
   const prior=Object.hasOwn(topics,topic)?topic:infer(source);
   const k=focus==='other'?prior:focus;
   const s=norm(note);
-  const fix=localPlan(k,s);
+  const form=restrictedPlan(k,semanticText(s))||restrictedPlan(prior,semanticText(norm(source+'. '+note)));
+  const fix=form||constrainedPlan(k,s)||localPlan(k,s);
   const details=fix?[fix[0],fix[1]]:specific(k,s).slice(0,2);
   let instruction=details.join(' ')||targeted(k,s,plans[k])[0];
   if(s.includes('nur ') && details.length===0) instruction='Beschränke die Anpassung genau auf den genannten Bereich.';
-  if(readOnly(s)) instruction='Zeige nur die Befunde und mögliche Ursachen. Warte vor Änderungen auf meine Entscheidung.';
+  if(!form&&readOnly(s)) instruction='Zeige nur die Befunde und mögliche Ursachen. Warte vor Änderungen auf meine Entscheidung.';
   const target=keep.trim()? 'Behalte Folgendes unverändert\n'+keep.trim():'Lass alles, was von dieser Korrektur unabhängig ist, unverändert.';
   const im=imageNote(images,k);
   return paragraphs(['Korrektur am vorhandenen Ergebnis\n'+polish(note,k), 'Der bisherige Auftrag gilt weiter, soweit die Korrektur ihn nicht ersetzt.\n'+previous.trim(),target,im&&!previous.includes(im)?im:'',instruction,
-    'Prüfe nach der Korrektur den genannten Punkt und vergleiche die betroffenen Stellen mit der vorherigen Fassung. Benenne ungeprüfte Punkte.']);
+    form?form[2]:readOnly(s)?'Gib nur die Einschätzung aus. Lass den bisherigen Stand unverändert.':'Prüfe nach der Korrektur den genannten Punkt und vergleiche die betroffenen Stellen mit der vorherigen Fassung. Benenne ungeprüfte Punkte.']);
 }
 
 // Eigennamen, Zahlen und fest vorgegebene Textstellen werden vor dem Umschreiben gesichert.
@@ -1396,9 +1497,42 @@ function polish(raw,k){
     .replace(/^(Vereinfache|Erkläre mir) was /i,'$1, was ')
     .replace(/(\d+)\s*sek\.\s+/gi,'$1 Sekunden. ')
     .replace(/^\b((?:Ein|Der) (?:Kunde|Empfänger).+?)\. Höflich antworten\b/i,'$1. Antworte höflich')
-    .replace(/^(Wie |Wo |Ist |Reicht |Kann |Was |Womit |Welche |Warum )(.+)\.$/,'$1$2?');
+    .replace(/^(Wie |Wo |Ist |Reicht |Kann |Was |Womit |Welche |Warum )([^?!.]+)\.$/,'$1$2?');
   a=a.split(special).map((str,i)=>i%2?str:clean(str)).join('');
   a=refineLead(a,k);
+  a=a.split(special).map((part,i)=>i%2?part:part
+    .replace(/^(?:Erstelle|Mach) es (?:weniger (?:ai|ki)[ -]?slop|weniger künstlich)\b/i,'Lass das Motiv natürlicher wirken')
+    .replace(/\. Ist ein (Foto|Bild|Porträt) von /gi,'. Es ist ein $1 von ')
+    .replace(/\bPlastikhaut geht (?:gar )?nicht\b/gi,'die Haut soll ihre natürliche Struktur behalten')
+    .replace(/^(?:Brauch|Ich brauche) (für [^,.]{2,32}) eine (?:Caption|Bildlegende)/i,'Schreibe $1 eine Bildlegende')
+    .replace(/\b(?:Caption|caption)\b/g,'Bildlegende')
+    .replace(/\b(Visitenkarte|Karte|Broschüre) die wir /g,'$1, die wir ')
+    .replace(/, Dialekt, /g,'. Schreibe im Dialekt, ')
+    .replace(/^(?:Ich )?Möchte nur wissen,? (warum|weshalb|wieso) /i,'Ich möchte nur wissen, $1 ')
+    .replace(/, nichts machen\.?$/i,'. Nimm keine Änderungen vor.')
+    .replace(/\b(Morgen|MORGEN) (fällt|findet|entfällt|beginnt|ausfällt|stattfindet)\b/g,'morgen $2')
+    .replace(/\b(Erkläre mir|Zeige mir|Bitte prüfe|Prüfe) (wie|warum|wieso|ob|wo) /g,'$1, $2 ')
+    .replace(/\b(neu|anders|selber|jetzt) Schreiben\b/g,'$1 schreiben')
+    .replace(/\b[Ee]-[Mm]ail\b/g,'E-Mail')
+    .replace(/^Schreibe E-Mail an /,'Schreibe eine E-Mail an ')
+    .replace(/(an die (?:Klasse|Gruppe|Abteilung)) (der|die|das) /i,(_,x,y)=>x+'. '+cap(y)+' ')
+    .replace(/, schreibs? (?:easy|locker), nicht formell/i,'. Schreibe locker und ungezwungen')
+    .replace(/(,? )(?:[Mm]ach es|[Mm]ach das) aber nicht selbst ich brauche /g,'. Ich brauche für die eigene Bearbeitung ')
+    .replace(/\.\. Ich brauche /g,'. Ich brauche ')
+    .replace(/\b(?:[Ii]ch gebe|[Ii]ch schicke) (?:dir )?einen (?:slopp?i|sloppy|rohen|schlechten) Prompt ein und du gibst einen (?:perfekten|besseren) Prompt aus\.?$/i,'Überarbeite den Prompt, den ich dir als Nächstes gebe, bis er als eindeutiger Auftrag einsetzbar ist.')
+    .replace(/\b(?:nur )?einen Tipp wie /g,m=>m.replace(' wie ', ', wie '))
+    .replace(/\b(keine Lösung) nur /i,'$1, nur ')
+    .replace(/\b(Preis|wie viel|was) das drucken von /gi,'$1 das Drucken von ')
+    .replace(/, frag nur per Mail was /i,'. Frage nur per E-Mail, was ')
+    .replace(/\b(flyern|plakaten|einladungen|etiketten)\b/g,cap)
+    .replace(/\b(Foto|Bild) von (einer? .{2,64}), die Haut soll/g,'$1 von $2. Die Haut soll')
+    .replace(/^(\d+) Fragen (zu|zum|zur) /i,'Formuliere $1 Fragen $2 ')
+    .replace(/(^|[.?!] )Diese (\d+) Bilder mit dem Werkzeug ausbessern\b/g,'$1Ich möchte diese $2 Bilder mit dem Werkzeug ausbessern')
+    .replace(/\b(Die .{1,80}) wirken (künstlich|unrealistisch|unecht), mach sie /i,'$1 wirken $2. Gestalte sie ')
+    .replace(/\b(realistischer|natürlicher), (die|der|das) (.{1,40}) müssen bleiben\./i,(_,a,b,c)=>a+'. '+cap(b)+' '+c+' müssen erhalten bleiben.')
+    .replace(/\b(Die Leute|Die Besucher|Meine Kunden) finden (.+?) nicht, mach das besser\./,'$1 finden $2 nicht. Erleichtere ihnen den Zugang.')
+    .replace(/Pass sonst (?:ja |bitte )?nichts an\.?$/i,'Lass alle anderen Inhalte und das Layout unverändert.')
+  ).join('');
   if(protectedText.some(original=>!a.includes(original) && !(/^(?:0815|08\/15)$/.test(original) && /(?:nicht|nid|nöd|ned) (?:so )?(?:0815|08\/15)\b/i.test(raw)))) return raw;
   if(!a.trim()||a.trim().length<3)return raw;
   return a;

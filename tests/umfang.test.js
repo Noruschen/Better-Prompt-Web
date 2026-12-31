@@ -113,3 +113,40 @@ test('Umschreiben statt Ausführen des folgenden Satzes',()=>{
   const r=compose({source:'Ich gebe einen groben Prompt ein und du gibst den verbesserten Prompt aus.'});
   assert.match(r.text,/führe die darin enthaltene Aufgabe nicht aus/);
 });
+
+test('Umgangssprachliche Bitte um PDF-Kontrolle bleibt eine Messaufgabe',()=>{
+  for(const term of ['Beschnitt','Anschnitt','Randanschnitt']){
+    both('Kannst du bei der PDF nur schauen ob genug '+term+' dran ist? 2 mm vom Betrieb.','pdf',(text,body)=>{
+      assert.match(text,/2 mm/);assert.match(body,/Kante/);
+      assert.doesNotMatch(body,/grösste Hürde|Farbprofil/);
+    });
+  }
+});
+test('Der Inhalt eines Berichts lässt sich auswerten, ohne ihn neu zu gestalten',()=>{
+  both('Hol mir die wichtigsten Kennzahlen aus dem Quartalsbericht.','summary',(_,body)=>{
+    assert.match(body,/Quelle/);assert.doesNotMatch(body,/Raster|Bildauflösung/);
+  });
+});
+test('Zeit und Reibung steuern das Loslassen schwerer Karten',()=>{
+  const r=compose({source:'Die Kachel auf meiner Website fühlt sich zu steif an, wenn man sie zieht und loslässt. Sie soll schwer sein.'});
+  assert.equal(r.kind,'interaction');assert.match(r.text,/Reibung/);assert.match(r.text,/Zeit/);
+  assert.doesNotMatch(r.text,/Navigation/);
+});
+test('Auch ein mit Füllwörtern formulierter Widerspruch verlangt Klärung',()=>{
+  both('Schreibe meinen Text ganz neu. Alle Formulierungen müssen dabei exakt gleich bleiben.','text',(_,body)=>{
+    assert.match(body,/Kläre vor der Umsetzung/);assert.doesNotMatch(body,/Ersetze unklare/);
+  });
+});
+test('Bei Reklamationen zählen ausdrücklich zugesagte nächste Schritte',()=>{
+  const p=compose({source:'Eine Kundin hat die falschen Karten erhalten. Bitte Mail, dass wir es bis 15.00 prüfen.'});
+  assert.equal(p.kind,'mail');assert.match(p.text,/15\.00/);
+  assert.match(p.text,/keine unbestätigte/);assert.doesNotMatch(p.text,/Bitte um Abhilfe/);
+});
+test('Standort und heutige Öffnung haben Vorrang',()=>{
+  const p=compose({source:'Eine Website für unseren Laden. Wo wir sind und wann wir offen haben ist das Wichtigste.'});
+  assert.equal(p.kind,'site');assert.match(p.text,/Ortszeit/);assert.match(p.text,/Ausnahmetage/);
+});
+test('Ein expliziter Verzicht auf die Lektion ändert die angefragten Aufgaben nicht',()=>{
+  const p=compose({source:'4 Prüfungsfragen für die Lernenden mit Lösungen. Keine Lektion.'});
+  assert.match(p.text,/Nummerierung/);assert.doesNotMatch(p.text,/Punkte|Sicherung|Zeitplan/);
+});

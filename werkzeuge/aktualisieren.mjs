@@ -1,17 +1,28 @@
-// Abrufbare Dateien ändern, dann node werkzeuge/aktualisieren.mjs und node --test ausführen.
+// Vor der Veröffentlichung Abhängigkeiten in ihrer Reihenfolge prüfen und versionieren.
+// Die Versionskennung wechselt mit dem Inhalt. So werden bereits zwischengespeicherte
+// JavaScript-Dateien beim Aktualisieren der Seite zuverlässig ersetzt.
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 const file=s=>new URL('../docs/'+s,import.meta.url);
-const bytes=s=>readFileSync(file(s));
-const hash=s=>createHash('sha384').update(bytes(s)).digest('base64');
-let html=bytes('index.html').toString('utf8');
-for(const [tag,resource] of [['link','stil.css'],['script','app.js'],['link','engine.js']]){
- const rx=new RegExp('<'+tag+'\\b[^>]*(?:href|src)="[.]/'+resource.replace('.','[.]')+'"[^>]*>');
- const match=html.match(rx)?.[0];
- if(!match)throw new Error('Fehlender Verweis auf '+resource);
- html=html.replace(match,match.replace(/\s+integrity="[^"]*"/,'').replace(/>$/,' integrity="sha384-'+hash(resource)+'">'));
+const original=s=>readFileSync(file(s),'utf8');
+const hash=(s,type='sha384',format='base64')=>createHash(type).update(s).digest(format);
+const address=(name,text)=>'./'+name+'?v='+hash(text,'sha256','hex').slice(0,12);
+const check=process.argv.includes('--check');
+const engine=original('engine.js');
+const app=original('app.js').replace(/from '\.\/engine\.js(?:\?v=[a-f0-9]+)?'/, "from '"+address('engine.js',engine)+"'");
+if(!app.includes("from '"+address('engine.js',engine)+"'"))throw Error('Import der Sprachregeln fehlt.');
+let html=original('index.html');
+for(const [tag,name,data] of [['link','stil.css',original('stil.css')],['link','engine.js',engine],['script','app.js',app]]){
+  const rx=new RegExp('<'+tag+'\\b[^>]*(?:href|src)="[.]/'+name.replace('.','[.]')+'(?:\\?v=[a-f0-9]+)?"[^>]*>');
+  const current=html.match(rx)?.[0];
+  if(!current)throw new Error('Fehlender Verweis auf '+name);
+  const next=current.replace(/\s+integrity="[^"]*"/,'').replace(/(href|src)="[^"]+"/,'$1="'+address(name,data)+'"')
+    .replace(/>$/,' integrity="sha384-'+hash(data)+'">');
+  html=html.replace(current,next);
 }
-if(process.argv.includes('--check')){
- if(html!==bytes('index.html').toString())throw Error('Bitte die Integritätswerte aktualisieren.');
-}else writeFileSync(file('index.html'),html);
-console.log('CSS und JavaScript geprüft.');
+for(const [name,data] of [['app.js',app],['index.html',html]]){
+  if(data===original(name))continue;
+  if(check)throw Error('Versionskennung oder Integritätswert in '+name+' aktualisieren.');
+  writeFileSync(file(name),data);
+}
+console.log('Versionen und Integrität von CSS und JavaScript geprüft.');

@@ -1,4 +1,4 @@
-import {compose, topics, infer, revise, wordCount, optionsFor, printSize} from './engine.js?v=d8a7a95b3804';
+import {compose, topics, infer, revise, wordCount, optionsFor, printSize} from './engine.js?v=0a7c9d823f43';
 
 const $ = id => document.getElementById(id);
 const el = (tag,cls='',text='') => {

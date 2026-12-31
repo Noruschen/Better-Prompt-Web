@@ -123,3 +123,20 @@ test('Mehrteilige Dateinamen bleiben nach einem Satzende unverändert',()=>{
     }
   }
 });
+test('Schaltflächentext ist keine Programmieraufgabe',()=>{
+  const t=compose({source:'Vier kurze Texte für Buttons in der App. Nichts programmieren.'});
+  assert.equal(t.kind,'text');assert.match(t.text,/Beschriftungen/);assert.doesNotMatch(t.text,/ausführbaren Stand/);
+});
+test('Illustration bleibt eine Zeichnung',()=>{
+  const t=compose({source:'Flache Illustration von einem Tier im Siebdruck. Zweifarbig.'});
+  assert.equal(t.kind,'picture');assert.match(t.text,/Farbflächen/);
+  assert.doesNotMatch(t.text,/Kamera|Lichtquelle|Reflexe|Schärfe/);
+});
+test('Ein unklarer Verweis auf eine frühere Auswahl verlangt Klärung',()=>{
+ const t=compose({source:'Mir gefällt das andere, wie gestern. Mach das.'});
+ assert.match(t.text,/welche Fassung/);
+});
+test('Pauschale und Stückpreis sind getrennte Beträge',()=>{
+ const t=compose({source:'Offerte für 40 Tassen für je 5 fr und einmalig 30 fr Einrichtung.'});
+ assert.match(t.text,/genau einmal/);assert.doesNotMatch(t.text,/Spanne/);
+});
